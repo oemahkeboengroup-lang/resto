@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RestoManager — Frontend</title>
+  <style>
+    :root{--accent:#0f62fe;--muted:#666}
+    body{font-family:Inter,system-ui,Segoe UI,Arial;margin:20px auto;max-width:980px;padding:12px}
+    .card{border:1px solid #eee;padding:16px;border-radius:12px;margin:12px 0;box-shadow:0 2px 6px rgba(0,0,0,0.02)}
+    label{display:block;font-size:13px;margin:8px 0 4px}
+    input,select,button,textarea{width:100%;padding:10px;border:1px solid #ddd;border-radius:8px}
+    .row{display:flex;gap:12px}
+    .col{flex:1}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{background:var(--accent);color:white;border:none;padding:10px 12px;border-radius:10px;cursor:pointer}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid #eee}
+    img.avatar{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.08)}
+    ul.list{padding-left:16px}
+    .code{font-family:monospace;background:#f4f6fb;padding:6px;border-radius:6px}
+    #modal-root{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
+  </style>
+</head>
+<body>
+  <header style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <h1 style="margin:0">RestoManager</h1>
+      <div class="muted">Frontend demo — konek ke Google Apps Script</div>
+    </div>
+    <nav>
+      <span id="nav-user" class="muted">Belum login</span>
+      <a href="#" id="btn-logout" style="display:none;margin-left:12px">Logout</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="auth-card" class="card">
+      <h2 id="auth-title">Masuk / Daftar</h2>
+
+      <div id="login-area">
+        <label>Username atau Email</label>
+        <input id="login-identifier" placeholder="username atau email">
+        <label>Password</label>
+        <input id="login-password" type="password" placeholder="password">
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button class="btn" id="btn-login">Login</button>
+          <button class="btn ghost" id="show-register">Daftar</button>
+        </div>
+        <div id="login-msg" class="muted"></div>
+      </div>
+
+      <div id="register-area" style="display:none">
+        <label>Nama Lengkap</label>
+        <input id="reg-fullname" placeholder="Nama Lengkap">
+        <label>Username</label>
+        <input id="reg-username" placeholder="username">
+        <label>Email</label>
+        <input id="reg-email" placeholder="email">
+        <label>Password</label>
+        <input id="reg-password" type="password" placeholder="password">
+        <label>Ulangi Password</label>
+        <input id="reg-password2" type="password" placeholder="ulangi password">
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button class="btn" id="btn-register">Daftar</button>
+          <button class="btn ghost" id="show-login">Kembali ke Login</button>
+        </div>
+        <div id="reg-msg" class="muted"></div>
+      </div>
+    </section>
+
+    <section id="profile-card" class="card" style="display:none">
+      <div class="row">
+        <div style="width:120px;text-align:center">
+          <img id="profile-avatar" class="avatar" src="https://via.placeholder.com/160?text=Avatar">
+        </div>
+        <div class="col">
+          <h2 id="profile-fullname">Nama Lengkap</h2>
+          <div class="muted">@<span id="profile-username"></span></div>
+          <div class="muted">Email: <span id="profile-email"></span></div>
+          <div class="muted">Telepon: <span id="profile-phone">-</span></div>
+
+          <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+            <button class="btn" id="btn-edit-profile">Edit Profil</button>
+            <button class="btn ghost" id="btn-refresh-shops">Refresh Toko</button>
+          </div>
+        </div>
+      </div>
+
+      <hr style="margin:12px 0">
+
+      <div class="row">
+        <div class="col card">
+          <h3>Merchant Owner</h3>
+          <div class="muted">Jumlah toko yang dikontrol: <strong id="owner-shop-count">0</strong></div>
+          <div style="margin-top:8px">
+            <button class="btn" id="btn-create-shop">Buat Toko Baru</button>
+            <div id="owner-shops-list" style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <div class="col card">
+          <h3>User</h3>
+          <div class="muted">Jumlah tempat bekerja: <strong id="user-shop-count">0</strong></div>
+          <div style="margin-top:8px">
+            <button class="btn" id="btn-join-shop">Join Toko (pakai kode)</button>
+            <div id="user-shops-list" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div id="modal-root" style="display:none"></div>
+
+    <section class="card">
+      <h4>Catatan singkat</h4>
+      <ul>
+        <li>Ganti <code>API_BASE</code> di bagian skrip dengan URL Web App Google Apps Script kamu.</li>
+        <li>Jika Web App kamu belum mendukung endpoint <code>shopsForUser</code>, tombol "Refresh Toko" akan menampilkan pesan bahwa daftar toko tidak tersedia — itu berarti kamu perlu menambahkan endpoint list shops di server (aku bisa bantu kalau mau).</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    // === IMPORTANT: Ganti baris ini dengan URL Web App dari Google Apps Script (contoh: https://script.google.com/macros/s/XXX/exec)
+    const API_BASE = 'https://script.google.com/macros/s/AKfycbxqQRN_Ntx3e6v04e_QjpZu1gJCEpmV84Ux1Gu0H8Fu6YrHqEMwsS0er3uHGv3nNfNs/exec';
+
+    // --- small client state ---
+    let session = null;
+
+    // dom
+    const navUser = document.getElementById('nav-user');
+    const btnLogout = document.getElementById('btn-logout');
+    const authCard = document.getElementById('auth-card');
+    const profileCard = document.getElementById('profile-card');
+
+    // auth controls
+    document.getElementById('show-register').onclick = () => toggleAuth('register');
+    document.getElementById('show-login').onclick = () => toggleAuth('login');
+    document.getElementById('btn-register').onclick = register;
+    document.getElementById('btn-login').onclick = login;
+    btnLogout.onclick = logout;
+
+    document.getElementById('btn-edit-profile').onclick = openEditProfile;
+    document.getElementById('btn-create-shop').onclick = openCreateShop;
+    document.getElementById('btn-join-shop').onclick = openJoinShop;
+    document.getElementById('btn-refresh-shops').onclick = refreshShops;
+
+    function toggleAuth(which){
+      document.getElementById('login-area').style.display = which==='login' ? 'block' : 'none';
+      document.getElementById('register-area').style.display = which==='register' ? 'block' : 'none';
+      document.getElementById('auth-title').textContent = which==='login' ? 'Masuk' : 'Daftar Akun Baru';
+    }
+
+    // --- API helper ---
+    async function api(action, data){
+      if(!API_BASE || API_BASE.includes('REPLACE_WITH')) throw new Error('API_BASE belum di-set. Masukkan URL Web App di variabel API_BASE.');
+      const res = await fetch(API_BASE, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ action, data })
+      });
+      // try parse JSON response
+      const txt = await res.text();
+      try{ return JSON.parse(txt); } catch(e){ return { success:false, error:'server tidak mengembalikan JSON: '+txt } }
+    }
+
+    // === Auth functions ===
+    async function register(){
+      const fullname = document.getElementById('reg-fullname').value.trim();
+      const username = document.getElementById('reg-username').value.trim();
+      const email = document.getElementById('reg-email').value.trim();
+      const pw = document.getElementById('reg-password').value;
+      const pw2 = document.getElementById('reg-password2').value;
+      const msg = document.getElementById('reg-msg'); msg.textContent='';
+      if(!fullname||!username||!email||!pw) return msg.textContent='Lengkapi semua field.';
+      if(pw!==pw2) return msg.textContent='Password tidak cocok.';
+      try{
+        const r = await api('register', { fullname, username, email, password: pw });
+        if(r.success){ msg.textContent='Registrasi berhasil. Silakan login.'; toggleAuth('login'); document.getElementById('login-identifier').value = username; }
+        else msg.textContent = r.message || r.error || 'Gagal registrasi.';
+      }catch(err){ msg.textContent = err.message }
+    }
+
+    async function login(){
+      const identifier = document.getElementById('login-identifier').value.trim();
+      const password = document.getElementById('login-password').value;
+      const msg = document.getElementById('login-msg'); msg.textContent='';
+      if(!identifier||!password) return msg.textContent='Isi semua field.';
+      try{
+        const r = await api('login', { usernameOrEmail: identifier, password });
+        if(r.success && r.user){
+          session = {
+            userId: r.user.userId || null,
+            username: r.user.username,
+            fullname: r.user.fullname || r.user.fullName || '',
+            email: r.user.email || '',
+            phone: r.user.phone || '',
+            avatarUrl: r.user.avatarUrl || r.user.photo || ''
+          };
+          localStorage.setItem('rm_session', JSON.stringify(session));
+          onLoggedIn();
+        } else {
+          msg.textContent = r.message || r.error || 'Login gagal.';
+        }
+      }catch(err){ msg.textContent = err.message }
+    }
+
+    function logout(){ session=null; localStorage.removeItem('rm_session'); renderLoggedOut(); }
+
+    function onLoggedIn(){
+      authCard.style.display='none'; profileCard.style.display='block'; btnLogout.style.display='inline-block'; navUser.textContent = session.username;
+      renderProfile(); refreshShops();
+    }
+
+    function renderLoggedOut(){ authCard.style.display='block'; profileCard.style.display='none'; btnLogout.style.display='none'; navUser.textContent='Belum login'; }
+
+    function renderProfile(){
+      document.getElementById('profile-fullname').textContent = session.fullname || '-';
+      document.getElementById('profile-username').textContent = session.username || '-';
+      document.getElementById('profile-email').textContent = session.email || '-';
+      document.getElementById('profile-phone').textContent = session.phone || '-';
+      document.getElementById('profile-avatar').src = session.avatarUrl || 'https://via.placeholder.com/160?text=Avatar';
+    }
+
+    // === Shops ===
+    async function refreshShops(){
+      // try calling shopsForUser (if backend implements it). We pass userId and username to maximize compatibility.
+      try{
+        const r = await api('shopsForUser', { userId: session.userId, username: session.username });
+        if(r.success && (r.ownerShops || r.memberShops)){
+          const owner = r.ownerShops || [];
+          const member = r.memberShops || [];
+          document.getElementById('owner-shop-count').textContent = owner.length;
+          document.getElementById('user-shop-count').textContent = member.length;
+          renderShopsList('owner-shops-list', owner);
+          renderShopsList('user-shops-list', member);
+          return;
+        }
+        // if server doesn't support shopsForUser, show info
+        document.getElementById('owner-shops-list').innerHTML = '<div class="muted">Daftar toko tidak tersedia di server.</div>';
+        document.getElementById('user-shops-list').innerHTML = '<div class="muted">Daftar toko tidak tersedia di server.</div>';
+      }catch(err){
+        document.getElementById('owner-shops-list').innerHTML = '<div class="muted">Gagal memuat toko: '+err.message+'</div>';
+        document.getElementById('user-shops-list').innerHTML = '<div class="muted">Gagal memuat toko: '+err.message+'</div>';
+      }
+    }
+
+    function renderShopsList(containerId, shops){
+      const c = document.getElementById(containerId); c.innerHTML = '';
+      if(!shops || shops.length===0){ c.innerHTML = '<div class="muted">Tidak ada</div>'; return }
+      const ul = document.createElement('ul'); ul.className='list';
+      shops.forEach(s=>{
+        const li = document.createElement('li');
+        li.innerHTML = `<strong>${escapeHtml(s.name||s.shopName||s.name||'Unnamed')}</strong> — ${escapeHtml(s.address||s.addr||s.address||'')}`+
+                       (s.code?` <div class="muted">Kode: <span class=\"code\">${escapeHtml(s.code)}</span></div>`:'');
+        ul.appendChild(li);
+      });
+      c.appendChild(ul);
+    }
+
+    // === Modals ===
+    function showModal(html){
+      const root = document.getElementById('modal-root'); root.style.display='flex'; root.innerHTML = `<div class="card" style="min-width:320px">${html}<div style="text-align:right;margin-top:8px"><button id="modal-close" class="btn ghost">Tutup</button></div></div>`;
+      document.getElementById('modal-close').onclick = ()=>{ root.style.display='none'; root.innerHTML=''; };
+    }
+
+    function openEditProfile(){
+      const html = `
+        <h3>Edit Profil</h3>
+        <label>Nama Lengkap</label>
+        <input id=\"edit-fullname\" value=\"${escapeHtml(session.fullname||'')}\">
+        <label>Telepon</label>
+        <input id=\"edit-phone\" value=\"${escapeHtml(session.phone||'')}\">
+        <label>URL Foto Profil</label>
+        <input id=\"edit-avatar\" value=\"${escapeHtml(session.avatarUrl||'')}\">
+        <div style=\"margin-top:8px;display:flex;gap:8px\"><button class=\"btn\" id=\"save-profile\">Simpan</button></div>
+      `;
+      showModal(html);
+      document.getElementById('save-profile').onclick = async()=>{
+        const fullname = document.getElementById('edit-fullname').value.trim();
+        const phone = document.getElementById('edit-phone').value.trim();
+        const avatar = document.getElementById('edit-avatar').value.trim();
+        try{
+          const r = await api('updateProfile', { username: session.username, fullname, phone, avatarUrl: avatar });
+          if(r.success){ session.fullname = fullname; session.phone = phone; session.avatarUrl = avatar; localStorage.setItem('rm_session', JSON.stringify(session)); renderProfile(); document.getElementById('modal-close').click(); }
+          else alert(r.message || r.error || 'Gagal menyimpan');
+        }catch(err){ alert(err.message) }
+      }
+    }
+
+    function openCreateShop(){
+      const html = `
+        <h3>Buat Toko Baru</h3>
+        <label>Nama Toko</label>
+        <input id=\"shop-name\"> 
+        <label>Alamat</label>
+        <textarea id=\"shop-address\"></textarea>
+        <div style=\"margin-top:8px;display:flex;gap:8px\"> <button class=\"btn\" id=\"save-shop\">Buat</button> </div>
+      `;
+      showModal(html);
+      document.getElementById('save-shop').onclick = async()=>{
+        const name = document.getElementById('shop-name').value.trim();
+        const address = document.getElementById('shop-address').value.trim();
+        if(!name||!address) return alert('Lengkapi nama dan alamat.');
+        try{
+          const r = await api('createShop', { shopName: name, address, owner: session.username });
+          if(r.success){ document.getElementById('modal-close').click(); alert('Toko dibuat. Kode: '+(r.shopCode||r.code||'--')); refreshShops(); }
+          else alert(r.message || r.error || 'Gagal buat toko');
+        }catch(err){ alert(err.message) }
+      }
+    }
+
+    function openJoinShop(){
+      const html = `
+        <h3>Join Toko</h3>
+        <label>Masukkan kode toko</label>
+        <input id=\"join-code\">
+        <div style=\"margin-top:8px;display:flex;gap:8px\"> <button class=\"btn\" id=\"do-join\">Join</button> </div>
+      `;
+      showModal(html);
+      document.getElementById('do-join').onclick = async()=>{
+        const code = document.getElementById('join-code').value.trim();
+        if(!code) return alert('Masukkan kode.');
+        try{
+          const r = await api('joinShop', { shopCode: code, username: session.username });
+          if(r.success){ alert('Berhasil join'); document.getElementById('modal-close').click(); refreshShops(); }
+          else alert(r.message || r.error || 'Gagal join');
+        }catch(err){ alert(err.message) }
+      }
+    }
+
+    // --- Utilities ---
+    function escapeHtml(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    // restore session
+    (function(){ try{ const raw = localStorage.getItem('rm_session'); if(raw){ session = JSON.parse(raw); onLoggedIn(); } } catch(e){ console.log('no session') } })();
+
+  </script>
+</body>
+</html>
